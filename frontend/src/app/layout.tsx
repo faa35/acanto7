@@ -2,7 +2,7 @@
 
 import type { Metadata, Viewport } from "next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { Analytics } from "@vercel/analytics/react";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.scss";
 import { silka, instrumentSerif, silkscreen, jetbrainsMono, newsreader } from "@/fonts";
 import { ThemeProvider } from "next-themes";
