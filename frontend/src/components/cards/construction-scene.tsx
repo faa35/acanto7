@@ -27,8 +27,9 @@ import {
 
 /**
  * The building site inside the "under construction" tile on /projects, in piixpal's pixel style.
- * A little builder fetches bricks from the pile and puts them up one by one, placing the bottom
- * row and tossing the rest up; each brick turns into a piece of a tiny project page. When the page
+ * A little builder fetches bricks from the pile, two or three at a time (2, 3, 2, 3, 2, 3 for the 15),
+ * and puts them up: he sets the stack down beside him, places the bottom row (a tap of the hammer
+ * each) and tosses the rest up; each brick turns into a piece of a tiny project page. When the page
  * is done he cheers, and the crane hooks it and lifts it out of the frame (uploading it), then he
  * starts on the next one. Click him and he waves.
  *
@@ -44,7 +45,8 @@ type Step =
 type Flying = { slot: number; x0: number; y0: number; x1: number; y1: number; t: number; dur: number };
 type Dust = { x: number; y: number; vx: number; vy: number; t: number };
 
-const WALK_SPEED = 34; // pixels a second
+const WALK_SPEED = 42; // pixels a second
+const TRIPS = [2, 3]; // bricks per trip, taking turns
 const FRAME_MS = 33;
 const SKY = "#7f9cb0";
 const ACCENTS: Record<string, string> = { B: SKY, G: "#8a9a5b", Y: "#d4a843", R: "#c4704f", W: "#eee0c9" };
@@ -87,10 +89,12 @@ export default function ConstructionScene() {
     let face: 1 | -1 = 1;
     let pose: Pose = "idle";
     let walkT = 0;
-    let carrying = false;
+    let carrying = 0; // bricks he has with him
+    let inHand = false; // one of them is in his hands right now (being placed or thrown)
+    let trip = 0;
     let queue: Step[] = [];
     let stepT = 0;
-    let flying: Flying | null = null;
+    let flying: Flying[] = [];
     let dust: Dust[] = [];
     let bubble: { icon: string; until: number } | null = null;
     let waveUntil = 0;
@@ -255,18 +259,29 @@ export default function ConstructionScene() {
       const bob = walking && step % 2 === 0 ? -1 : 0;
       const blink = !walking && t % blinkAt < 0.12;
       const shown: Pose = t < waveUntil ? "wave" : pose;
-      sprite(ac, builderFrame(shown, legs, bob, blink), BUILDER_PALETTE, bx, by, face < 0);
-      // the brick in his hands
-      if (carrying && shown === "carry") {
-        sprite(ac, BRICK_SPRITE, BRICK_PALETTE, bx + (face > 0 ? 4 : BUILDER_W - 4 - BRICK), by + CARRY_HANDS_Y + bob - BRICK + 1);
+      // while he works, the rest of his stack waits on the ground behind him
+      const overhead = shown === "carry";
+      const spare = overhead ? 0 : carrying - (inHand ? 1 : 0);
+      for (let k = 0; k < spare; k++) {
+        sprite(ac, BRICK_SPRITE, BRICK_PALETTE, bx + (face > 0 ? -3 : BUILDER_W - 5) + (k % 2), ground - BRICK * (k + 1));
       }
-      if (carrying && shown === "place") {
+      sprite(ac, builderFrame(shown, legs, bob, blink), BUILDER_PALETTE, bx, by, face < 0);
+      // the stack over his head while he walks
+      if (overhead) {
+        for (let k = 0; k < carrying; k++) {
+          const x = bx + (face > 0 ? 4 : BUILDER_W - 4 - BRICK) + (k % 2 ? 1 : 0);
+          sprite(ac, BRICK_SPRITE, BRICK_PALETTE, x, by + CARRY_HANDS_Y + bob - BRICK + 1 - k * BRICK);
+        }
+      }
+      // the brick in his hands
+      if (inHand && shown === "place") {
         sprite(ac, BRICK_SPRITE, BRICK_PALETTE, bx + (face > 0 ? 13 : BUILDER_W - 13 - BRICK), ground - BRICK);
       }
-      if (flying) {
-        const k = Math.min(1, flying.t / flying.dur);
-        const x = flying.x0 + (flying.x1 - flying.x0) * k;
-        const y = flying.y0 + (flying.y1 - flying.y0) * k - 12 * 4 * k * (1 - k);
+      if (inHand && shown === "toss") sprite(ac, BRICK_SPRITE, BRICK_PALETTE, bx + 12, by - 1);
+      for (const f of flying) {
+        const k = Math.min(1, f.t / f.dur);
+        const x = f.x0 + (f.x1 - f.x0) * k;
+        const y = f.y0 + (f.y1 - f.y0) * k - 12 * 4 * k * (1 - k);
         sprite(ac, BRICK_SPRITE, BRICK_PALETTE, x, y);
       }
       for (const d of dust) cell(ac, d.x, d.y, colors.m);
@@ -299,52 +314,66 @@ export default function ConstructionScene() {
       if (next >= placed.length) {
         // done: a cheer, then he waves it off and watches the crane (plan() runs again when it's back)
         queue = [
-          { kind: "do", run: () => (bubble = { icon: "star", until: t + 1.4 }) },
-          { kind: "pause", pose: "cheer", dur: 1.6, face: 1 },
-          { kind: "pause", pose: "wave", dur: 1.2 },
+          { kind: "do", run: () => (bubble = { icon: "star", until: t + 1.2 }) },
+          { kind: "pause", pose: "cheer", dur: 1.2, face: 1 },
+          { kind: "pause", pose: "wave", dur: 0.8 },
           { kind: "pause", pose: "idle", dur: 60 },
         ];
         upload();
         return;
       }
-      const i = next;
-      const { x, y, row } = slotXY(i);
+      // one trip: 2 or 3 bricks (fewer if that's all that's left), in building order
+      const n = Math.min(TRIPS[trip % TRIPS.length], placed.length - next);
+      const slots = Array.from({ length: n }, (_, k) => next + k);
       const pick = pileX + 7;
-      const stand = row === 0 ? x - 13 : x - 18;
       if (Math.random() < 0.15) bubble = { icon: "note", until: t + 1.2 }; // whistling on the way
       queue = [
         { kind: "walk", to: pick, face: -1 },
-        { kind: "pause", pose: "place", dur: 0.3, face: -1 },
-        { kind: "do", run: () => (carrying = true) },
-        { kind: "walk", to: stand, face: 1 },
-        ...(row === 0
-          ? ([
-              { kind: "pause", pose: "place", dur: 0.3, face: 1 },
-              { kind: "do", run: () => land(i) },
-              { kind: "pause", pose: "hammerUp", dur: 0.14 },
-              { kind: "pause", pose: "hammerDown", dur: 0.14 },
-              { kind: "pause", pose: "hammerUp", dur: 0.14 },
-              { kind: "pause", pose: "hammerDown", dur: 0.18 },
-            ] as Step[])
-          : ([
-              { kind: "pause", pose: "toss", dur: 0.16, face: 1 },
-              {
-                kind: "do",
-                run: () => {
-                  carrying = false;
-                  flying = { slot: i, x0: bx + 12, y0: ground - BUILDER_H + 2, x1: x, y1: y, t: 0, dur: 0.5 };
-                },
-              },
-              { kind: "pause", pose: "toss", dur: 0.5 },
-            ] as Step[])),
-        { kind: "pause", pose: "idle", dur: 0.15 },
-        { kind: "do", run: () => plan() },
+        { kind: "pause", pose: "place", dur: 0.25, face: -1 },
+        { kind: "do", run: () => (carrying = n) },
       ];
-      next++;
+      for (const i of slots) {
+        const { x, y, row } = slotXY(i);
+        queue.push({ kind: "walk", to: row === 0 ? x - 13 : x - 18, face: 1 });
+        if (row === 0) {
+          // set it down in its place, then one tap of the hammer
+          queue.push(
+            { kind: "do", run: () => (inHand = true) },
+            { kind: "pause", pose: "place", dur: 0.2, face: 1 },
+            {
+              kind: "do",
+              run: () => {
+                inHand = false;
+                carrying--;
+                land(i);
+              },
+            },
+            { kind: "pause", pose: "hammerUp", dur: 0.1 },
+            { kind: "pause", pose: "hammerDown", dur: 0.12 }
+          );
+        } else {
+          // toss it up (he doesn't wait for it to land before the next one)
+          queue.push(
+            { kind: "do", run: () => (inHand = true) },
+            { kind: "pause", pose: "toss", dur: 0.12, face: 1 },
+            {
+              kind: "do",
+              run: () => {
+                inHand = false;
+                carrying--;
+                flying.push({ slot: i, x0: bx + 12, y0: ground - BUILDER_H, x1: x, y1: y, t: 0, dur: 0.42 });
+              },
+            },
+            { kind: "pause", pose: "toss", dur: 0.18 }
+          );
+        }
+      }
+      queue.push({ kind: "pause", pose: "idle", dur: 0.1 }, { kind: "do", run: () => plan() });
+      next += n;
+      trip++;
     };
 
     const land = (i: number) => {
-      carrying = false;
       placed[i] = t;
       const { x, y } = slotXY(i);
       for (let k = 0; k < 6; k++)
@@ -359,20 +388,21 @@ export default function ConstructionScene() {
     const stepUpload = (dt: number) => {
       const down = siteY - 9; // hook just above the page (it's 3 pixels tall, under a 4-pixel jib)
       if (uploading === 1) {
-        hook = Math.min(down, hook + dt * 24);
+        hook = Math.min(down, hook + dt * 36);
         if (hook >= down) uploading = 2;
       } else if (uploading === 2) {
-        lift += dt * (12 + lift); // slow at first, then away it goes
+        lift += dt * (16 + lift); // slow at first, then away it goes
         if (lift > ground + 4) {
           placed.fill(0);
           next = 0;
+          trip = 0;
           lift = 0;
           hook = -8;
           uploading = 3;
           bubble = { icon: "up", until: t + 1 };
         }
       } else if (uploading === 3) {
-        hook = Math.min(hookRest(), hook + dt * 20);
+        hook = Math.min(hookRest(), hook + dt * 30);
         if (hook >= hookRest()) {
           uploading = 0;
           queue = [];
@@ -391,13 +421,12 @@ export default function ConstructionScene() {
         d.x += d.vx * dt;
         d.y += d.vy * dt;
       }
-      if (flying) {
-        flying.t += dt;
-        if (flying.t >= flying.dur) {
-          land(flying.slot);
-          flying = null;
-        }
-      }
+      flying = flying.filter((f) => {
+        f.t += dt;
+        if (f.t < f.dur) return true;
+        land(f.slot);
+        return false;
+      });
       if (uploading) stepUpload(dt);
       if (t < waveUntil) return; // he stops to wave
       let left = dt;
@@ -459,8 +488,10 @@ export default function ConstructionScene() {
       next = 0;
       lift = 0;
       uploading = 0;
-      flying = null;
-      carrying = false;
+      flying = [];
+      carrying = 0;
+      inHand = false;
+      trip = 0;
       if (still) {
         // a still picture: two rows up, the builder resting by the page
         for (let i = 0; i < SITE_COLS * 2 - 1; i++) placed[i] = -1;
