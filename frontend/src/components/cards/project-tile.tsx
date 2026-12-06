@@ -11,7 +11,7 @@ import { GITHUB_REPOS, type Project, type StoryProject } from "@/data/projects";
 
 const MAX_TAGS = 7; // the rest become "+N"
 
-function Tag({ children }: { children: React.ReactNode }) {
+export function Tag({ children }: { children: React.ReactNode }) {
   return (
     <span className="whitespace-nowrap border border-[var(--border)] bg-[var(--surface)] px-2 py-[3px] text-[11px] leading-none text-[var(--text)]">
       {children}
@@ -125,8 +125,17 @@ export function StoryTile({ story }: { story: StoryProject }) {
   );
 }
 
-/** Last tile: a full-width strip linking to everything else on GitHub, with the contribution graph. */
-export function MoreProjectsTile() {
+/**
+ * A full-width strip linking to everything on GitHub, with the contribution graph. It sits at the top
+ * of /projects while the projects are still being uploaded (hence the title and line underneath).
+ */
+export function MoreProjectsTile({
+  title = "More on GitHub",
+  meta = "Archive · 1 open issue",
+}: {
+  title?: string;
+  meta?: string;
+}) {
   const { ref, active, handlers } = useActive<HTMLAnchorElement>();
 
   return (
@@ -145,9 +154,9 @@ export function MoreProjectsTile() {
           <div>
             {/* a bug crawls on this title (Bitbug, added by ProjectsGrid via [data-bug-home]): one open issue */}
             <p data-bug-home className="font-serif text-[32px] leading-none text-[var(--text)] sm:text-[40px]">
-              More on GitHub
+              {title}
             </p>
-            <p className="mt-2 text-[12px] uppercase tracking-[0.2em] text-[var(--muted)]">Archive · 1 open issue</p>
+            <p className="mt-2 text-[12px] uppercase tracking-[0.2em] text-[var(--muted)]">{meta}</p>
           </div>
           <span
             className={cn(

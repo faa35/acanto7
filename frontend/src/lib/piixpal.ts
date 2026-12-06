@@ -633,11 +633,39 @@ function addNightBitbug(kit: any) {
 }
 
 /** The engine plus the given pals (each is a 1–4 KB file that plugs into the engine). */
+/**
+ * Pip in a hard hat, for /projects while it's under construction (use pal={PIP_HARDHAT}).
+ * Same bird, same moves: every frame gets an orange hard hat on its head (three rows taller, so
+ * its feet still land in the same place on a perch).
+ */
+export const PIP_HARDHAT = "pip-hardhat";
+
+function addHardHatPip(kit: any) {
+  const spec = kit?.SPRITES?.pip;
+  if (!spec?.frames || typeof kit.defineSprite !== "function" || kit.SPRITES[PIP_HARDHAT]) return;
+  // Pip's head is in the same place in every frame (its top is "kkkk" at columns 6-9 of row 0)
+  const hat = ["......kkkk....", ".....khhhhk...", "....khhHhhhk.."];
+  const brim = "...kHHHHHHHHk.";
+  const wear = (frame: string[]) => [...hat, brim, ...frame.slice(1)];
+  const frames: Record<string, string[][]> = {};
+  for (const clip of Object.keys(spec.frames)) frames[clip] = spec.frames[clip].map(wear);
+  kit.defineSprite(PIP_HARDHAT, {
+    w: spec.w,
+    h: spec.h + 3,
+    scale: spec.scale,
+    does: spec.does,
+    fps: spec.fps,
+    palette: { ...spec.palette, h: "#ff8a2a", H: "#d96a12" },
+    frames,
+  });
+}
+
 export async function loadPiixpal(...pals: PalName[]) {
   const kit = await loadPiixpalCore();
   await Promise.all(pals.map((p) => PALS[p]()));
   if (pals.includes("robo")) tintRobo(kit);
   if (pals.includes("bitbug")) addNightBitbug(kit);
+  if (pals.includes("pip")) addHardHatPip(kit);
   return kit;
 }
 

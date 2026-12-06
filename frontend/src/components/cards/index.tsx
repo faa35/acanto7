@@ -13,4 +13,5 @@ export { default as CrowdCard } from "./crowd-card";
 export { default as BugGardenCard } from "./bug-garden-card";
 export { default as Footer } from "./footer";
 export { default as ProjectTile, MoreProjectsTile, StoryTile } from "./project-tile";
+export { BuildingTile, NoticeTile } from "./construction-tiles";
 export { default as AiChatButton} from "./aichat";
