@@ -2,9 +2,9 @@
 
 **Live:** [acanto7.vercel.app](https://acanto7.vercel.app)
 
-My personal site: who I am, what I've built, and a few small toys.
+My personal site: who I am, what I have built, and a few small pixel toys.
 
-## What's on it
+## In there I got:
 
 - **Home:** intro, resume, live Discord status, 3D map of SFU, what I'm listening to, GitHub / LinkedIn / Instagram, the tools I use, a hanging spider, and a clock made of tiny people.
 - **Projects:** my 8 coding projects and my GitHub contribution graph.
